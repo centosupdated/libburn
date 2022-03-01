@@ -3,15 +3,16 @@
 Summary:         Library for reading, mastering and writing optical discs
 Name:            libburn
 Version:         1.5.4
-Release:         3%{?dist}
+Release:         4%{?dist}
 License:         GPLv2+
-URL:             http://libburnia-project.org/
-Source0:         http://files.libburnia-project.org/releases/%{pkgname}-%{version}.tar.gz
-Source1:         http://files.libburnia-project.org/releases/%{pkgname}-%{version}.tar.gz.sig
+URL:             https://libburnia-project.org/
+Source0:         https://files.libburnia-project.org/releases/%{pkgname}-%{version}.tar.gz
+Source1:         https://files.libburnia-project.org/releases/%{pkgname}-%{version}.tar.gz.sig
 Source2:         gpgkey-44BC9FD0D688EB007C4DD029E9CBDFC0ABC0A854.gpg
 Patch0:          libburn-0.6.16-multilib.patch
 BuildRequires:   gnupg2
 BuildRequires:   gcc, make, intltool, gettext
+BuildRequires:   chrpath
 %if 0%{?rhel} && "%{name}" != "%{pkgname}"
 BuildRequires:   autoconf, automake, libtool, pkgconfig
 %global variant 1
@@ -52,6 +53,8 @@ Summary:         Limited cdrecord compatibility wrapper to ease migration to %{n
 Requires:        %{name}%{?_isa} = %{version}-%{release}
 Requires(post):  %{_sbindir}/alternatives, coreutils
 Requires(preun): %{_sbindir}/alternatives
+Provides: cdrecord
+Provides: wodim
 
 %description -n cdrskin%{?variant}
 A limited cdrecord compatibility wrapper which allows to use some %{name}
@@ -89,28 +92,28 @@ rm -f $RPM_BUILD_ROOT%{_libdir}/%{name}.la
 # Clean up for later usage in documentation
 rm -rf $RPM_BUILD_ROOT%{_defaultdocdir}
 
+chrpath -d $RPM_BUILD_ROOT%{_bindir}/cdrskin
+
 # RHEL ships a cdrskin package already
 %if 0%{?rhel} && "%{name}" != "%{pkgname}"
 mv -f $RPM_BUILD_ROOT%{_bindir}/cdrskin{,%{?variant}}
 mv -f $RPM_BUILD_ROOT%{_mandir}/man1/cdrskin{,%{?variant}}.1
 %endif
 
-# Symlink cdrskin as cdrecord (like in cdrkit)
-ln -sf cdrskin%{?variant} $RPM_BUILD_ROOT%{_bindir}/cdrecord
+# Prepare alternatives handling for cdrecord, wodim -> cdrskin
+touch $RPM_BUILD_ROOT{%{_bindir}/cdrecord,%{_mandir}/man1/cdrecord.1.gz}
+touch $RPM_BUILD_ROOT{%{_bindir}/wodim,%{_mandir}/man1/wodim.1.gz}
 
 %ldconfig_scriptlets
 
 %post -n cdrskin%{?variant}
-link=`readlink %{_bindir}/cdrecord`
-if [ "$link" == "cdrskin%{?variant}" ]; then
-  rm -f %{_bindir}/cdrecord
-fi
-
-%{_sbindir}/alternatives --install %{_bindir}/cdrecord cdrecord %{_bindir}/cdrskin%{?variant} 50 \
-  --slave %{_mandir}/man1/cdrecord.1.gz cdrecord-cdrecordman %{_mandir}/man1/cdrskin%{?variant}.1.gz
+%{_sbindir}/alternatives --install %{_bindir}/cdrecord cdrecord %{_bindir}/cdrskin%{?variant} 60 \
+  --slave %{_mandir}/man1/cdrecord.1.gz cdrecord-cdrecordman %{_mandir}/man1/cdrskin%{?variant}.1.gz \
+  --slave %{_bindir}/wodim cdrecord-wodim %{_bindir}/cdrskin%{?variant} \
+  --slave %{_mandir}/man1/wodim.1.gz cdrecord-wodimman %{_mandir}/man1/cdrskin%{?variant}.1.gz
 
 %preun -n cdrskin%{?variant}
-if [ $1 = 0 ]; then
+if [ $1 -eq 0 ]; then
   %{_sbindir}/alternatives --remove cdrecord %{_bindir}/cdrskin%{?variant}
 fi
 
@@ -131,10 +134,17 @@ fi
 
 %files -n cdrskin%{?variant}
 %ghost %{_bindir}/cdrecord
+%ghost %{_bindir}/wodim
 %{_bindir}/cdrskin%{?variant}
+%ghost %{_mandir}/man1/cdrecord.1*
+%ghost %{_mandir}/man1/wodim.1*
 %{_mandir}/man1/cdrskin%{?variant}.1*
 
 %changelog
+* Tue Feb 08 2022 Jiri Kucera <jkucera@redhat.com> - 1.5.4-4
+- Fix cdrecord & wodim alternatives
+  Related: #2015861
+
 * Mon Aug 09 2021 Mohan Boddu <mboddu@redhat.com> - 1.5.4-3
 - Rebuilt for IMA sigs, glibc 2.34, aarch64 flags
   Related: rhbz#1991688
